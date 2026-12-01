@@ -18,15 +18,26 @@ const Color AMBER{255, 199, 119};
 const Color BUTTON{28, 49, 67};
 
 constexpr int PLOT_X = 80;
-constexpr int PLOT_Y = 197;
+constexpr int PLOT_Y = 110;
 constexpr int PLOT_W = 657;
-constexpr int PLOT_H = 302;
-constexpr int BUTTON_X = 801;
-constexpr int BUTTON_W = 181;
-constexpr int RECORD_Y = 338;
-constexpr int SCALE_Y = 447;
-constexpr int PAUSE_Y = 504;
-constexpr int BUTTON_H = 44;
+constexpr int PLOT_H = 376;
+constexpr int HEART_X = 784;
+constexpr int HEART_W = 216;
+constexpr int HEART_CENTER_X = HEART_X + HEART_W / 2;
+constexpr int FOOTER_Y = 546;
+constexpr int FOOTER_H = 44;
+constexpr int FOOTER_CENTER_Y = FOOTER_Y + FOOTER_H / 2;
+
+struct FooterButton {
+  int x;
+  int width;
+
+  bool contains(int point) const { return point >= x && point < x + width; }
+};
+
+constexpr FooterButton SCALE_BUTTON{474, 89};
+constexpr FooterButton PAUSE_BUTTON{573, 89};
+constexpr FooterButton RECORD_BUTTON{914, 86};
 
 struct Scale {
   int32_t microvolts;
@@ -41,9 +52,10 @@ constexpr Scale SCALES[] = {
     {4000, "+4", "-4", "±4 mV"},
 };
 
-void button(display::Display &screen, display::BaseFont *font, int y, const char *label, bool active = true) {
-  screen.filled_rectangle(BUTTON_X, y, BUTTON_W, BUTTON_H, BUTTON);
-  screen.print(BUTTON_X + BUTTON_W / 2, y + BUTTON_H / 2, font, active ? TEXT : MUTED, TextAlign::CENTER, label);
+void draw_button(display::Display &screen, display::BaseFont *font, FooterButton button, const char *label,
+                 bool active = true) {
+  screen.filled_rectangle(button.x, FOOTER_Y + 4, button.width, FOOTER_H - 8, BUTTON);
+  screen.print(button.x + button.width / 2, FOOTER_CENTER_Y, font, active ? TEXT : MUTED, TextAlign::CENTER, label);
 }
 }  // namespace
 
@@ -94,35 +106,21 @@ void ECGMonitor::draw(display::Display &screen, display::BaseFont *small, displa
                       display::BaseFont *large) {
   if (!painted_) {
     screen.fill(BACKGROUND);
-    screen.print(24, 28, medium, TEXT, "ECG monitor");
-    screen.filled_rectangle(24, 96, 740, 477, PANEL);
-    screen.print(45, 114, medium, TEXT, "Last 5 seconds");
-    screen.print(736, 162, small, MUTED, TextAlign::TOP_RIGHT, "mV");
+    screen.filled_rectangle(24, 24, 740, 502, PANEL);
+    screen.print(45, 39, medium, TEXT, "Last 5 seconds");
+    screen.print(736, 76, small, MUTED, TextAlign::TOP_RIGHT, "mV");
     for (int i = 0; i <= ECG_WINDOW_SECONDS; ++i) {
       const int x = PLOT_X + (PLOT_W - 1) * i / ECG_WINDOW_SECONDS;
-      screen.printf(x, 507, small, MUTED, TextAlign::TOP_CENTER, "%d s", i - ECG_WINDOW_SECONDS);
+      screen.printf(x, PLOT_Y + PLOT_H + 8, small, MUTED, TextAlign::TOP_CENTER, "%d s", i - ECG_WINDOW_SECONDS);
     }
-    screen.filled_rectangle(784, 96, 215, 153, PANEL);
-    screen.print(801, 110, medium, TEXT, "Heart rate");
-    screen.print(801, 213, small, MUTED, "beats per minute");
-    screen.filled_rectangle(784, 262, 215, 135, PANEL);
-    screen.print(801, 273, medium, TEXT, "Recording");
-    screen.filled_rectangle(784, 410, 215, 163, PANEL);
-    screen.print(801, 421, small, MUTED, "Graph scale");
+    screen.filled_rectangle(HEART_X, 24, HEART_W, 502, PANEL);
+    screen.print(HEART_CENTER_X, 183, medium, TEXT, TextAlign::CENTER, "Heart rate");
+    screen.print(HEART_CENTER_X, 358, small, MUTED, TextAlign::CENTER, "beats per minute");
+    screen.horizontal_line(24, 537, 976, GRID);
   }
 
-  if (!painted_ || shown_status_ != status_) {
+  if (shown_status_ != status_) {
     shown_status_ = status_;
-    const char *text;
-    switch (status_) {
-      case PolarStatus::LIVE: text = "Polar H10 connected"; break;
-      case PolarStatus::CONNECTING: text = "Connecting"; break;
-      case PolarStatus::STARTING: text = "Starting ECG"; break;
-      default: text = "Searching for Polar H10"; break;
-    }
-    screen.filled_rectangle(747, 25, 252, 47, PANEL);
-    screen.filled_circle(767, 48, 5, status_ == PolarStatus::LIVE ? MINT : AMBER);
-    screen.print(783, 48, small, TEXT, TextAlign::CENTER_LEFT, text);
     plot_dirty_ = true;
     controls_dirty_ = true;
   }
@@ -130,11 +128,12 @@ void ECGMonitor::draw(display::Display &screen, display::BaseFont *small, displa
   const uint16_t bpm = esp_timer_get_time() - last_bpm_us_ < 5000000 ? bpm_ : 0;
   if (!painted_ || bpm != shown_bpm_) {
     shown_bpm_ = bpm;
-    screen.filled_rectangle(801, 141, 181, 70, PANEL);
+    screen.filled_rectangle(HEART_X, 205, HEART_W, 139, PANEL);
     if (bpm) {
-      screen.printf(801, 140, large, MINT, "%u", static_cast<unsigned>(bpm));
+      screen.printf(HEART_CENTER_X, 274, bpm < 1000 ? large : medium, MINT, TextAlign::CENTER, "%u",
+                    static_cast<unsigned>(bpm));
     } else {
-      screen.print(801, 140, large, MINT, "--");
+      screen.print(HEART_CENTER_X, 274, large, MINT, TextAlign::CENTER, "--");
     }
   }
 
@@ -148,10 +147,10 @@ void ECGMonitor::draw(display::Display &screen, display::BaseFont *small, displa
     plot_dirty_ = false;
   }
   if (controls_dirty_) {
-    screen.filled_rectangle(45, 155, 445, 35, PANEL);
-    screen.print(45, 162, small, paused_ ? AMBER : MUTED, paused_ ? "Graph paused" : "Raw signal / 130 Hz");
-    button(screen, small, SCALE_Y, SCALES[scale_].label);
-    button(screen, small, PAUSE_Y, paused_ ? "Resume" : "Pause", paused_ || status_ == PolarStatus::LIVE);
+    screen.filled_rectangle(45, 73, 445, 27, PANEL);
+    screen.print(45, 76, small, paused_ ? AMBER : MUTED, paused_ ? "Graph paused" : "Raw signal / 130 Hz");
+    draw_button(screen, small, SCALE_BUTTON, SCALES[scale_].label);
+    draw_button(screen, small, PAUSE_BUTTON, paused_ ? "Resume" : "Pause", paused_ || status_ == PolarStatus::LIVE);
     controls_dirty_ = false;
   }
 
@@ -169,10 +168,11 @@ void ECGMonitor::draw(display::Display &screen, display::BaseFont *small, displa
       case CardStatus::ERROR: state = "SD: write error"; break;
       default: state = "SD: safe to remove"; break;
     }
-    screen.filled_rectangle(794, 306, 195, 28, PANEL);
-    screen.print(801, 306, small, card == CardStatus::RECORDING && !drops ? MINT : AMBER, state);
+    screen.filled_rectangle(685, FOOTER_Y, 223, FOOTER_H, BACKGROUND);
+    screen.print(698, FOOTER_CENTER_Y, small, card == CardStatus::RECORDING && !drops ? MUTED : AMBER,
+                 TextAlign::CENTER_LEFT, state);
     const bool running = card == CardStatus::OPENING || card == CardStatus::RECORDING || card == CardStatus::MISSING;
-    button(screen, small, RECORD_Y, running ? "Stop" : "Start", card != CardStatus::STOPPING);
+    draw_button(screen, small, RECORD_BUTTON, running ? "Stop" : "Start", card != CardStatus::STOPPING);
   }
 
   const bool saved = last_marker_.sequence != 0 && recording_.saved_marker() == last_marker_.sequence;
@@ -184,26 +184,27 @@ void ECGMonitor::draw(display::Display &screen, display::BaseFont *small, displa
   if (!painted_ || shown_marker_ != last_marker_.sequence || shown_marker_state_ != marker_state) {
     shown_marker_ = last_marker_.sequence;
     shown_marker_state_ = marker_state;
-    screen.filled_rectangle(45, 537, 699, 27, PANEL);
+    screen.filled_rectangle(24, FOOTER_Y, 440, FOOTER_H, BACKGROUND);
     if (shown_marker_ == 0) {
-      screen.print(45, 538, small, MUTED, "Shelly: waiting for a symptom marker");
+      screen.print(24, FOOTER_CENTER_Y, small, MUTED, TextAlign::CENTER_LEFT, "Shelly: waiting for a symptom marker");
     } else {
       const char *action = saved ? "saved" : pending ? "saving" : "not saved to SD";
-      screen.printf(45, 538, small, saved ? MINT : AMBER, "Shelly: %s (%s)", symptom_label(last_marker_.presses), action);
+      screen.printf(24, FOOTER_CENTER_Y, small, saved ? MINT : AMBER, TextAlign::CENTER_LEFT, "Shelly: %s (%s)",
+                    symptom_label(last_marker_.presses), action);
     }
   }
   painted_ = true;
 }
 
 void ECGMonitor::touch(int x, int y) {
-  if (x < BUTTON_X || x >= BUTTON_X + BUTTON_W) {
+  if (y < FOOTER_Y || y >= FOOTER_Y + FOOTER_H) {
     return;
   }
-  if (y >= SCALE_Y && y < SCALE_Y + BUTTON_H) {
+  if (SCALE_BUTTON.contains(x)) {
     scale_ = (scale_ + 1) % std::size(SCALES);
     plot_dirty_ = true;
     controls_dirty_ = true;
-  } else if (y >= PAUSE_Y && y < PAUSE_Y + BUTTON_H && (paused_ || status_ == PolarStatus::LIVE)) {
+  } else if (PAUSE_BUTTON.contains(x) && (paused_ || status_ == PolarStatus::LIVE)) {
     if (!paused_ && shown_revision_ != revision_) {
       ecg_window_copy(&window_, shown_samples_.data());
       shown_revision_ = revision_;
@@ -211,7 +212,7 @@ void ECGMonitor::touch(int x, int y) {
     paused_ = !paused_;
     plot_dirty_ = true;
     controls_dirty_ = true;
-  } else if (y >= RECORD_Y && y < RECORD_Y + BUTTON_H && recording_.status() != CardStatus::STOPPING) {
+  } else if (RECORD_BUTTON.contains(x) && recording_.status() != CardStatus::STOPPING) {
     recording_.set_requested(!recording_.requested());
   }
 }

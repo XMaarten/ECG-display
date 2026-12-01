@@ -127,7 +127,7 @@ font:
     glyphs: ' !()+,-./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz±'
   - file: "gfonts://Barlow@600"
     id: font_large
-    size: 58
+    size: 112
     glyphs: ' -0123456789'
 
 # For MQTT, uncomment the package below and fill in the MQTT secrets.

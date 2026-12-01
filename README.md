@@ -25,7 +25,7 @@ An ESPHome monitor for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 
 ## Using the monitor
 
 - Moisten the electrodes, clip the H10 transmitter onto the chest strap, and put it on. The monitor connects automatically to the configured Bluetooth address. If it has trouble connecting, close other apps that are reading ECG from the H10.
-- Tap the graph scale to cycle through ±0.5, ±1, ±2, and ±4 mV. **Pause** freezes the graph while recording and heart rate updates continue. Missing ECG packets appear as gaps.
+- Tap the scale in the footer to cycle through ±0.5, ±1, ±2, and ±4 mV. **Pause** freezes the graph while recording and heart rate updates continue. Missing ECG packets appear as gaps.
 - Press the Shelly button to log a symptom. The screen confirms when the marker has been written to microSD. Repeated Bluetooth advertisements with the same packet ID produce one marker.
 
   | Button presses | Symptom marker |
