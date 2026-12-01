@@ -30,7 +30,7 @@ struct Files {
   // Use one filesystem write per ECG frame. The arrays live on the writer task's stack.
   char rows[ECG_MAX_FRAME_POINTS * 78];
 
-  bool open_session() {
+  bool mount() {
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
     host.max_freq_khz = SDMMC_FREQ_DEFAULT;
     sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
@@ -48,7 +48,10 @@ struct Files {
       card = nullptr;
       return false;
     }
+    return true;
+  }
 
+  bool open_session() {
     char directory[32];
     bool created = false;
     for (unsigned attempt = 0; attempt < 8; ++attempt) {
@@ -143,7 +146,6 @@ bool Recording::setup() {
   if (queue_ && finished_ && xTaskCreate(task_, "ecg_sd", 12288, this, 2, nullptr) == pdPASS) {
     return true;
   }
-  requested_ = false;
   status_ = CardStatus::ERROR;
   if (queue_) {
     vQueueDelete(queue_);
@@ -156,16 +158,9 @@ bool Recording::setup() {
   return false;
 }
 
-void Recording::set_requested(bool requested) {
-  if (queue_ && !shutdown_.load()) {
-    requested_ = requested;
-  }
-}
-
 void Recording::shutdown() {
   if (finished_) {
     shutdown_ = true;
-    requested_ = false;
     if (xSemaphoreTake(finished_, pdMS_TO_TICKS(1600)) != pdTRUE) {
       ESP_LOGW(TAG, "Timed out waiting for microSD shutdown");
     }
@@ -173,10 +168,9 @@ void Recording::shutdown() {
 }
 
 bool Recording::submit_(Item &item) {
-  if (!queue_ || !requested_.load() || status_.load() != CardStatus::RECORDING) {
+  if (!queue_ || shutdown_.load() || status_.load() != CardStatus::READY) {
     return false;
   }
-  item.generation = generation_.load();
   if (xQueueSend(queue_, &item, 0) == pdTRUE) {
     return true;
   }
@@ -219,38 +213,26 @@ void Recording::run_() {
       if (shutdown_.load()) {
         return;
       }
-      if (!requested_.load()) {
-        if (status_.load() != CardStatus::ERROR) {
-          status_ = CardStatus::OFF;
-        }
-        next_mount = 0;
-      } else if (now >= next_mount) {
+      if (now >= next_mount) {
         status_ = CardStatus::OPENING;
-        if (files.open_session()) {
-          ++generation_;
-          status_ = CardStatus::RECORDING;
-          dirty = false;
-          next_sync = now + SYNC_INTERVAL_US;
+        if (files.mount()) {
+          status_ = CardStatus::READY;
           continue;
         }
-        const bool mounted = files.card != nullptr;
-        files.close();
-        status_ = mounted ? CardStatus::ERROR : CardStatus::MISSING;
-        if (mounted) {
-          requested_ = false;
-        }
+        status_ = CardStatus::MISSING;
         next_mount = now + 5000000;
       }
       vTaskDelay(pdMS_TO_TICKS(100));
       continue;
     }
 
-    if (!requested_.load()) {
-      status_ = CardStatus::STOPPING;
-    }
     const bool received = xQueueReceive(queue_, &item, pdMS_TO_TICKS(100)) == pdTRUE;
-    bool ok = true;
-    if (received && item.generation == generation_.load()) {
+    if (!received && shutdown_.load()) {
+      break;
+    }
+    // Mount early so the first packet can be queued, but create files only for real input.
+    bool ok = !received || files.ecg || files.open_session();
+    if (ok && received) {
       if (item.type == Item::ECG) {
         ok = files.write(item.packet);
         dirty = true;
@@ -269,16 +251,13 @@ void Recording::run_() {
     }
     if (!ok) {
       status_ = CardStatus::ERROR;
-      requested_ = false;
-      files.close();
-      xQueueReset(queue_);
       ESP_LOGW(TAG, "microSD write failed (errno %d)", errno);
-    } else if (!received && !requested_.load() && uxQueueMessagesWaiting(queue_) == 0) {
-      status_ = files.close() ? CardStatus::OFF : CardStatus::ERROR;
-      next_mount = 0;
-    } else if (requested_.load() && status_.load() == CardStatus::STOPPING) {
-      status_ = CardStatus::RECORDING;
+      break;
     }
+  }
+  if (!files.close()) {
+    status_ = CardStatus::ERROR;
+    ESP_LOGW(TAG, "Could not close the microSD recording");
   }
 }
 

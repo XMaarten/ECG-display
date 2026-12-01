@@ -25,8 +25,8 @@ An ESPHome monitor for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 
 ## Using the monitor
 
 - Moisten the electrodes, clip the H10 transmitter onto the chest strap, and put it on. The monitor connects automatically to the configured Bluetooth address. If it has trouble connecting, close other apps that are reading ECG from the H10.
-- Tap the scale in the footer to cycle through ±0.5, ±1, ±2, and ±4 mV. **Pause** freezes the graph while recording and heart rate updates continue. Missing ECG packets appear as gaps.
-- Press the Shelly button to log a symptom. The screen confirms when the marker has been written to microSD. Repeated Bluetooth advertisements with the same packet ID produce one marker.
+- The graph shows the last five seconds at a fixed ±1 mV scale. Missing ECG packets appear as gaps. ECG recording starts automatically when the monitor receives valid samples and resumes when the signal returns.
+- Press the Shelly button to log a symptom whenever the microSD card is available. The screen confirms when the marker has been written. Repeated Bluetooth advertisements with the same packet ID produce one marker.
 
   | Button presses | Symptom marker |
   | --- | --- |
@@ -34,11 +34,11 @@ An ESPHome monitor for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 
   | 2 | Dizziness |
   | 3 | Heart palpitations |
 
-- Recording starts automatically at power-on when a card is available. Tap **Stop** and wait for **SD: safe to remove** before removing the card. Tap **Start** to begin a new recording.
+- Before removing the card, take off the chest strap. Once the trace clears, wait at least two more seconds for buffered samples to sync, then switch off the monitor. If the screen shows a write error, switch off the monitor and check the card before restarting.
 
 ## microSD files
 
-Each recording has its own directory named `R` followed by seven hexadecimal characters. It contains two CSV files.
+The monitor creates a directory when it receives the first ECG packet or symptom marker it can save after power-on. The directory name starts with `R` followed by seven hexadecimal characters. Its two CSV files cover the same power-on session, including Bluetooth reconnections.
 
 | File | Columns |
 | --- | --- |

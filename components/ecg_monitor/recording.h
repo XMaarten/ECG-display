@@ -25,14 +25,12 @@ struct Symptom {
 
 const char *symptom_label(uint8_t presses);
 
-enum class CardStatus : uint8_t { OPENING, RECORDING, MISSING, STOPPING, OFF, ERROR };
+enum class CardStatus : uint8_t { OPENING, READY, MISSING, ERROR };
 
 class Recording {
  public:
   bool setup();
   void shutdown();
-  void set_requested(bool requested);
-  bool requested() const { return requested_.load(); }
   CardStatus status() const { return status_.load(); }
   uint32_t saved_marker() const { return saved_marker_.load(); }
   uint32_t dropped_frames() const { return dropped_frames_.load(); }
@@ -42,7 +40,6 @@ class Recording {
  private:
   struct Item {
     enum Type : uint8_t { ECG, SYMPTOM } type;
-    uint32_t generation;
     ECGPacket packet;
     Symptom symptom;
   };
@@ -53,10 +50,8 @@ class Recording {
 
   QueueHandle_t queue_{nullptr};
   SemaphoreHandle_t finished_{nullptr};
-  std::atomic<bool> requested_{true};
   std::atomic<bool> shutdown_{false};
   std::atomic<CardStatus> status_{CardStatus::OPENING};
-  std::atomic<uint32_t> generation_{0};
   std::atomic<uint32_t> saved_marker_{0};
   std::atomic<uint32_t> dropped_frames_{0};
 };

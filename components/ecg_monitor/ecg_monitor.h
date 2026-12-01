@@ -20,7 +20,6 @@ class ECGMonitor : public Component, public ble_client::BLEClientNode {
                            esp_ble_gattc_cb_param_t *param) override;
 
   void shelly(const uint8_t *data, size_t length);
-  void touch(int x, int y);
   void draw(display::Display &screen, display::BaseFont *small, display::BaseFont *medium,
             display::BaseFont *large);
 
@@ -67,10 +66,6 @@ class ECGMonitor : public Component, public ble_client::BLEClientNode {
   bool marker_queued_{false};
 
   bool painted_{false};
-  bool paused_{false};
-  size_t scale_{1};
-  bool plot_dirty_{true};
-  bool controls_dirty_{true};
   PolarStatus shown_status_{PolarStatus::STARTING};
   CardStatus shown_card_{CardStatus::OPENING};
   uint16_t shown_bpm_{0};
