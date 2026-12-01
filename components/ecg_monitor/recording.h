@@ -25,15 +25,10 @@ struct Symptom {
 
 const char *symptom_label(uint8_t presses);
 
-enum class CardStatus : uint8_t { OPENING, READY, MISSING, ERROR };
-
 class Recording {
  public:
   bool setup();
   void shutdown();
-  CardStatus status() const { return status_.load(); }
-  uint32_t saved_marker() const { return saved_marker_.load(); }
-  uint32_t dropped_frames() const { return dropped_frames_.load(); }
   bool submit(const ECGPacket &packet);
   bool submit(const Symptom &symptom);
 
@@ -51,9 +46,8 @@ class Recording {
   QueueHandle_t queue_{nullptr};
   SemaphoreHandle_t finished_{nullptr};
   std::atomic<bool> shutdown_{false};
-  std::atomic<CardStatus> status_{CardStatus::OPENING};
-  std::atomic<uint32_t> saved_marker_{0};
-  std::atomic<uint32_t> dropped_frames_{0};
+  std::atomic<bool> ready_{false};
+  bool reported_overflow_{false};
 };
 
 }  // namespace esphome::ecg_monitor

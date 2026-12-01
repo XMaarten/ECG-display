@@ -116,7 +116,7 @@ font:
   - file: "gfonts://Barlow@600"
     id: font_medium
     size: 29
-    glyphs: '0123456789'
+    glyphs: '0123456789BPM'
   - file: "gfonts://Barlow@600"
     id: font_large
     size: 112

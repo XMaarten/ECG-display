@@ -146,7 +146,6 @@ bool Recording::setup() {
   if (queue_ && finished_ && xTaskCreate(task_, "ecg_sd", 12288, this, 2, nullptr) == pdPASS) {
     return true;
   }
-  status_ = CardStatus::ERROR;
   if (queue_) {
     vQueueDelete(queue_);
     queue_ = nullptr;
@@ -168,14 +167,15 @@ void Recording::shutdown() {
 }
 
 bool Recording::submit_(Item &item) {
-  if (!queue_ || shutdown_.load() || status_.load() != CardStatus::READY) {
+  if (!queue_ || shutdown_.load() || !ready_.load()) {
     return false;
   }
   if (xQueueSend(queue_, &item, 0) == pdTRUE) {
     return true;
   }
-  if (item.type == Item::ECG) {
-    ++dropped_frames_;
+  if (item.type == Item::ECG && !reported_overflow_) {
+    reported_overflow_ = true;
+    ESP_LOGW(TAG, "microSD queue full; ECG packets dropped");
   }
   return false;
 }
@@ -214,12 +214,10 @@ void Recording::run_() {
         return;
       }
       if (now >= next_mount) {
-        status_ = CardStatus::OPENING;
         if (files.mount()) {
-          status_ = CardStatus::READY;
+          ready_ = true;
           continue;
         }
-        status_ = CardStatus::MISSING;
         next_mount = now + 5000000;
       }
       vTaskDelay(pdMS_TO_TICKS(100));
@@ -239,7 +237,6 @@ void Recording::run_() {
       } else {
         ok = files.write(item.symptom);
         if (ok) {
-          saved_marker_ = item.symptom.sequence;
           dirty = false;
         }
       }
@@ -250,13 +247,12 @@ void Recording::run_() {
       next_sync = now + SYNC_INTERVAL_US;
     }
     if (!ok) {
-      status_ = CardStatus::ERROR;
       ESP_LOGW(TAG, "microSD write failed (errno %d)", errno);
       break;
     }
   }
+  ready_ = false;
   if (!files.close()) {
-    status_ = CardStatus::ERROR;
     ESP_LOGW(TAG, "Could not close the microSD recording");
   }
 }

@@ -1,32 +1,13 @@
 # ECG Display
 
-An ESPHome monitor for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 MB flash, 8 MB PSRAM), **Polar H10**, and **Shelly BLU Button1**. The screen shows five seconds of raw ECG at 130 Hz, the current heart rate, and the recording status. The board saves ECG and symptom markers to microSD. It can also stream both over MQTT to a separate analysis container.
-
-## Installation
-
-1. Use ESPHome **2026.11.1 or later**. Clone this repository and copy `secrets.example.yaml` to `secrets.yaml`.
-2. Enter your Wi-Fi details, an OTA password, and the Bluetooth MAC addresses of your H10 and Shelly. You can find the addresses with a Bluetooth LE scanner. Wear the H10 so it starts advertising, and press the Shelly button to see its advertisement. Configure the Shelly to send unencrypted BTHome v2 advertisements.
-3. Insert a FAT32-formatted microSD card into the Waveshare. The firmware uses the card's existing file system and never formats it.
-4. Connect a data cable to the **USB TO UART** port. If needed, set the UART selector on the board to USB-to-UART. Flash the board from the repository directory.
-
-   ```sh
-   esphome run ecg-display.yaml --device /dev/ttyUSB0
-   ```
-
-   Replace `/dev/ttyUSB0` with the port shown on your computer. If the upload stalls, hold **BOOT** while resetting the board, then retry. To use the ESPHome Dashboard, place `ecg-display.yaml`, `components/`, `packages/`, and your `secrets.yaml` in the same configuration directory.
-
-5. For later updates, choose **Wirelessly** in the ESPHome Dashboard or build and upload to the monitor's IP address.
-
-   ```sh
-   esphome compile ecg-display.yaml
-   esphome upload ecg-display.yaml --device 192.168.1.50
-   ```
+An ESPHome monitor for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 MB flash, 8 MB PSRAM), **Polar H10**, and **Shelly BLU Button1**. The screen shows five seconds of raw ECG at 130 Hz, the current heart rate, and orange Shelly event markers. The board saves ECG and symptom markers to microSD. It can also stream both over MQTT to a separate analysis container.
 
 ## Using the monitor
 
+- Enter your Bluetooth MAC addresses and network details in `secrets.yaml` using `secrets.example.yaml` as a template. Insert a FAT32-formatted microSD card and configure the Shelly to send unencrypted BTHome v2 advertisements.
 - Moisten the electrodes, clip the H10 transmitter onto the chest strap, and put it on. The monitor connects automatically to the configured Bluetooth address. If it has trouble connecting, close other apps that are reading ECG from the H10.
 - The graph shows the last five seconds at a fixed ±1 mV scale. Missing ECG packets appear as gaps. ECG recording starts automatically when the monitor receives valid samples and resumes when the signal returns.
-- Press the Shelly button to log a symptom whenever the microSD card is available. The screen confirms when the marker has been written. Repeated Bluetooth advertisements with the same packet ID produce one marker.
+- Press the Shelly button to log a symptom whenever the microSD card is available. An orange line marks the button event on the ECG graph and scrolls out of view with the trace. Repeated Bluetooth advertisements with the same packet ID produce one marker.
 
   | Button presses | Symptom marker |
   | --- | --- |
@@ -34,7 +15,7 @@ An ESPHome monitor for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 
   | 2 | Dizziness |
   | 3 | Heart palpitations |
 
-- Before removing the card, take off the chest strap. Once the trace clears, wait at least two more seconds for buffered samples to sync, then switch off the monitor. If the screen shows a write error, switch off the monitor and check the card before restarting.
+- Before removing the card, take off the chest strap. Once the trace clears, wait at least two more seconds for buffered samples to sync, then switch off the monitor. If the ESPHome logs report a microSD write error, switch off the monitor and check the card before restarting.
 
 ## microSD files
 

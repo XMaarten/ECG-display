@@ -13,22 +13,21 @@ const Color GRID{44, 64, 81};
 const Color TEXT{240, 246, 250};
 const Color MUTED{162, 185, 203};
 const Color MINT{93, 228, 181};
-const Color AMBER{255, 199, 119};
+const Color MARKER{255, 150, 60};
 
 constexpr int PLOT_X = 80;
 constexpr int PLOT_Y = 55;
 constexpr int PLOT_W = 657;
-constexpr int PLOT_H = 431;
+constexpr int PLOT_H = 481;
+constexpr int PANEL_H = 552;
 constexpr int32_t SCALE_UV = 1000;
+constexpr int64_t WINDOW_US = ECG_WINDOW_SECONDS * INT64_C(1000000);
 constexpr int HEART_X = 784;
 constexpr int HEART_W = 216;
 constexpr int HEART_CENTER_X = HEART_X + HEART_W / 2;
-constexpr int FOOTER_Y = 546;
-constexpr int FOOTER_H = 44;
-constexpr int FOOTER_CENTER_Y = FOOTER_Y + FOOTER_H / 2;
 }  // namespace
 
-void ECGMonitor::draw_plot_(display::Display &screen, display::BaseFont *small) {
+void ECGMonitor::draw_plot_(display::Display &screen, display::BaseFont *small, int64_t end_us) {
   screen.filled_rectangle(PLOT_X, PLOT_Y, PLOT_W, PLOT_H, PLOT);
   for (int i = 0; i <= 4; ++i) {
     screen.horizontal_line(PLOT_X, PLOT_Y + (PLOT_H - 1) * i / 4, PLOT_W, GRID);
@@ -59,6 +58,20 @@ void ECGMonitor::draw_plot_(display::Display &screen, display::BaseFont *small) 
     previous_y = y;
     previous_valid = true;
   }
+
+  markers_visible_ = false;
+  for (const int64_t marker_us : marker_times_) {
+    const int64_t age_us = std::max<int64_t>(0, end_us - marker_us);
+    if (marker_us == 0 || age_us > WINDOW_US) {
+      continue;
+    }
+    // A marker can arrive between ECG packets. Show it at the right edge until the trace catches up.
+    const int offset = static_cast<int>((WINDOW_US - age_us) * (PLOT_W - 1) / WINDOW_US);
+    const int x = PLOT_X + std::min(offset, PLOT_W - 2);
+    screen.vertical_line(x, PLOT_Y, PLOT_H, MARKER);
+    screen.vertical_line(x + 1, PLOT_Y, PLOT_H, MARKER);
+    markers_visible_ = true;
+  }
   if (status_ != PolarStatus::LIVE) {
     const char *hint = status_ == PolarStatus::SEARCHING ? "Wear the Polar H10 chest strap" : "Waiting for ECG signal";
     screen.print(PLOT_X + PLOT_W / 2, PLOT_Y + PLOT_H / 2, small, TEXT, TextAlign::CENTER, hint);
@@ -69,7 +82,7 @@ void ECGMonitor::draw(display::Display &screen, display::BaseFont *small, displa
                       display::BaseFont *large) {
   if (!painted_) {
     screen.fill(BACKGROUND);
-    screen.filled_rectangle(24, 24, 740, 502, PANEL);
+    screen.filled_rectangle(24, 24, 740, PANEL_H, PANEL);
     screen.print(736, 26, small, MUTED, TextAlign::TOP_RIGHT, "mV");
     screen.print(72, PLOT_Y - 10, small, MUTED, TextAlign::TOP_RIGHT, "+1");
     screen.print(72, PLOT_Y + PLOT_H / 2 - 11, small, MUTED, TextAlign::TOP_RIGHT, "0");
@@ -78,64 +91,30 @@ void ECGMonitor::draw(display::Display &screen, display::BaseFont *small, displa
       const int x = PLOT_X + (PLOT_W - 1) * i / ECG_WINDOW_SECONDS;
       screen.printf(x, PLOT_Y + PLOT_H + 8, small, MUTED, TextAlign::TOP_CENTER, "%d s", i - ECG_WINDOW_SECONDS);
     }
-    screen.filled_rectangle(HEART_X, 24, HEART_W, 502, PANEL);
-    screen.print(HEART_CENTER_X, 346, small, MUTED, TextAlign::CENTER, "beats per minute");
-    screen.horizontal_line(24, 537, 976, GRID);
+    screen.filled_rectangle(HEART_X, 24, HEART_W, PANEL_H, PANEL);
+    screen.print(HEART_CENTER_X, 370, medium, MUTED, TextAlign::CENTER, "BPM");
   }
 
-  const bool signal_changed = shown_status_ != status_;
-  shown_status_ = status_;
-  if (!painted_ || signal_changed || shown_revision_ != revision_) {
+  const int64_t now = esp_timer_get_time();
+  const bool live = status_ == PolarStatus::LIVE;
+  if (!painted_ || shown_status_ != status_ || shown_revision_ != revision_ ||
+      shown_marker_sequence_ != marker_sequence_ || (!live && markers_visible_)) {
     ecg_window_copy(&window_, shown_samples_.data());
+    shown_status_ = status_;
     shown_revision_ = revision_;
-    draw_plot_(screen, small);
+    shown_marker_sequence_ = marker_sequence_;
+    draw_plot_(screen, small, live ? last_ecg_boot_us_ : now);
   }
 
-  const uint16_t bpm = esp_timer_get_time() - last_bpm_us_ < 5000000 ? bpm_ : 0;
+  const uint16_t bpm = now - last_bpm_us_ < 5000000 ? bpm_ : 0;
   if (!painted_ || bpm != shown_bpm_) {
     shown_bpm_ = bpm;
-    screen.filled_rectangle(HEART_X, 185, HEART_W, 139, PANEL);
+    screen.filled_rectangle(HEART_X, 207, HEART_W, 139, PANEL);
     if (bpm) {
-      screen.printf(HEART_CENTER_X, 254, bpm < 1000 ? large : medium, MINT, TextAlign::CENTER, "%u",
+      screen.printf(HEART_CENTER_X, 276, bpm < 1000 ? large : medium, MINT, TextAlign::CENTER, "%u",
                     static_cast<unsigned>(bpm));
     } else {
-      screen.print(HEART_CENTER_X, 254, large, MINT, TextAlign::CENTER, "--");
-    }
-  }
-
-  const auto card = recording_.status();
-  const auto drops = recording_.dropped_frames();
-  if (!painted_ || signal_changed || shown_card_ != card || shown_drops_ != drops) {
-    shown_card_ = card;
-    shown_drops_ = drops;
-    const char *state;
-    switch (card) {
-      case CardStatus::READY:
-        state = drops ? "SD: packets dropped" : status_ == PolarStatus::LIVE ? "SD: recording" : "SD: ready";
-        break;
-      case CardStatus::OPENING: state = "SD: opening"; break;
-      case CardStatus::MISSING: state = "SD: unavailable"; break;
-      default: state = "SD: write error"; break;
-    }
-    screen.filled_rectangle(784, FOOTER_Y, 216, FOOTER_H, BACKGROUND);
-    screen.print(1000, FOOTER_Y + 10, small, card == CardStatus::READY && !drops ? MUTED : AMBER,
-                 TextAlign::TOP_RIGHT, state);
-  }
-
-  const bool saved = last_marker_.sequence != 0 && recording_.saved_marker() == last_marker_.sequence;
-  if (card != CardStatus::READY) {
-    marker_queued_ = false;
-  }
-  const bool pending = marker_queued_;
-  const int marker_state = saved ? 2 : pending ? 1 : 0;
-  if (shown_marker_ != last_marker_.sequence || shown_marker_state_ != marker_state) {
-    shown_marker_ = last_marker_.sequence;
-    shown_marker_state_ = marker_state;
-    screen.filled_rectangle(24, FOOTER_Y, 740, FOOTER_H, BACKGROUND);
-    if (shown_marker_ != 0) {
-      const char *action = saved ? "saved" : pending ? "saving" : "not saved to SD";
-      screen.printf(24, FOOTER_CENTER_Y, small, saved ? MINT : AMBER, TextAlign::CENTER_LEFT, "Shelly: %s (%s)",
-                    symptom_label(last_marker_.presses), action);
+      screen.print(HEART_CENTER_X, 276, large, MINT, TextAlign::CENTER, "--");
     }
   }
   painted_ = true;

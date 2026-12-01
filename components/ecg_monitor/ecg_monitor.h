@@ -39,7 +39,7 @@ class ECGMonitor : public Component, public ble_client::BLEClientNode {
   void reset_link_();
   void publish_(const ECGPacket &packet);
   void publish_(const Symptom &symptom);
-  void draw_plot_(display::Display &screen, display::BaseFont *small);
+  void draw_plot_(display::Display &screen, display::BaseFont *small, int64_t end_us);
 
   std::array<Channel, 3> channel_{};
   size_t subscription_{0};
@@ -51,6 +51,7 @@ class ECGMonitor : public Component, public ble_client::BLEClientNode {
   uint64_t first_sensor_ns_{0};
   uint64_t last_sensor_ns_{0};
   int64_t first_boot_us_{0};
+  int64_t last_ecg_boot_us_{0};
   bool time_anchor_{false};
   PolarStatus status_{PolarStatus::SEARCHING};
   ecg_window_t window_{};
@@ -62,17 +63,15 @@ class ECGMonitor : public Component, public ble_client::BLEClientNode {
   Recording recording_;
   uint32_t boot_id_{0};
   int packet_id_{-1};
-  Symptom last_marker_{};
-  bool marker_queued_{false};
+  uint32_t marker_sequence_{0};
+  std::array<int64_t, 16> marker_times_{};
 
   bool painted_{false};
+  bool markers_visible_{false};
   PolarStatus shown_status_{PolarStatus::STARTING};
-  CardStatus shown_card_{CardStatus::OPENING};
   uint16_t shown_bpm_{0};
   uint32_t shown_revision_{0};
-  uint32_t shown_drops_{0};
-  uint32_t shown_marker_{0};
-  int shown_marker_state_{-1};
+  uint32_t shown_marker_sequence_{0};
   std::array<int32_t, ECG_WINDOW_POINTS> shown_samples_{};
 };
 

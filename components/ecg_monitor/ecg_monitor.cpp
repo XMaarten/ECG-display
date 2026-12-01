@@ -231,6 +231,7 @@ void ECGMonitor::on_frame_(ECGPacket &packet, int64_t now) {
   last_sensor_ns_ = sensor_ns;
   packet.connection = connection_;
   deadline_us_ = now + STREAM_TIMEOUT_US;
+  last_ecg_boot_us_ = packet.last_boot_us;
   status_ = PolarStatus::LIVE;
   ecg_window_push(&window_, &packet.frame);
   ++revision_;
@@ -245,9 +246,12 @@ void ECGMonitor::shelly(const uint8_t *data, size_t length) {
     return;
   }
   packet_id_ = packet_id;
-  last_marker_ = {last_marker_.sequence + 1, esp_timer_get_time(), utc_ms(), presses};
-  marker_queued_ = recording_.submit(last_marker_);
-  publish_(last_marker_);
+  const Symptom marker{++marker_sequence_, esp_timer_get_time(), utc_ms(), presses};
+  marker_times_[(marker.sequence - 1) % marker_times_.size()] = marker.boot_us;
+  if (!recording_.submit(marker)) {
+    ESP_LOGW(TAG, "Could not queue symptom marker for microSD");
+  }
+  publish_(marker);
 }
 
 void ECGMonitor::publish_(const ECGPacket &packet) {
