@@ -1,6 +1,6 @@
 substitutions:
   device_name: ecg-display
-  device_title: ECG-monitor
+  device_title: ECG Monitor
 
 esphome:
   name: ${device_name}
@@ -130,6 +130,6 @@ font:
     size: 58
     glyphs: ' -0123456789'
 
-# Voor MQTT, maak deze twee regels actief en vul de MQTT-geheimen in.
+# For MQTT, uncomment the package below and fill in the MQTT secrets.
 # packages:
 #   mqtt_ecg: !include packages/mqtt.yaml

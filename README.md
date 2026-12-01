@@ -1,59 +1,61 @@
-# ECG-display
+# ECG Display
 
-ESPHome-monitor voor de **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 MB flash, 8 MB PSRAM), de **Polar H10** en een **Shelly BLU Button1**. Het scherm toont vijf seconden ruw ECG op 130 Hz, hartslag en opnamestatus. Het bord bewaart ECG en symptoommarkeringen op microSD. Je kunt beide gegevensstromen ook via MQTT aanbieden aan een analysecontainer.
+An ESPHome monitor for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 MB flash, 8 MB PSRAM), **Polar H10**, and **Shelly BLU Button1**. The screen shows five seconds of raw ECG at 130 Hz, the current heart rate, and the recording status. The board saves ECG and symptom markers to microSD. It can also stream both over MQTT to a separate analysis container.
 
-## Installatie
+## Installation
 
-1. Gebruik ESPHome **2026.11.1 of nieuwer**. Clone de repository en kopieer `secrets.example.yaml` naar `secrets.yaml`.
-2. Vul je wifi-gegevens, een OTA-wachtwoord en de Bluetooth-MAC-adressen van je H10 en Shelly in. Met een Bluetooth LE-scanner kun je de adressen vinden. Doe de H10 om zodat hij adverteert en klik op de Shelly om zijn advertentie te zien. Gebruik op de Shelly onversleutelde BTHome v2-advertenties.
-3. Plaats een FAT32-geformatteerde microSD-kaart in de Waveshare. De firmware gebruikt het bestaande bestandssysteem van de kaart en formatteert de kaart nooit.
-4. Sluit een datakabel aan op de **USB TO UART**-poort. Selecteer zo nodig de USB-naar-UART-stand van de UART-schakelaar op het bord. Flash de Waveshare vanuit de repository.
+1. Use ESPHome **2026.11.1 or later**. Clone this repository and copy `secrets.example.yaml` to `secrets.yaml`.
+2. Enter your Wi-Fi details, an OTA password, and the Bluetooth MAC addresses of your H10 and Shelly. You can find the addresses with a Bluetooth LE scanner. Wear the H10 so it starts advertising, and press the Shelly button to see its advertisement. Configure the Shelly to send unencrypted BTHome v2 advertisements.
+3. Insert a FAT32-formatted microSD card into the Waveshare. The firmware uses the card's existing file system and never formats it.
+4. Connect a data cable to the **USB TO UART** port. If needed, set the UART selector on the board to USB-to-UART. Flash the board from the repository directory.
 
    ```sh
    esphome run ecg-display.yaml --device /dev/ttyUSB0
    ```
 
-   Vervang `/dev/ttyUSB0` door de poort die jouw computer toont. Als de upload blijft wachten, houd **BOOT** ingedrukt terwijl je het bord reset en herhaal de upload. Via het ESPHome Dashboard kun je `ecg-display.yaml` gebruiken als ook `components/`, `packages/` en je `secrets.yaml` in dezelfde configuratiemap staan.
+   Replace `/dev/ttyUSB0` with the port shown on your computer. If the upload stalls, hold **BOOT** while resetting the board, then retry. To use the ESPHome Dashboard, place `ecg-display.yaml`, `components/`, `packages/`, and your `secrets.yaml` in the same configuration directory.
 
-5. Voor volgende updates gebruik je **Wirelessly** in het ESPHome Dashboard, of bouw en upload je via het IP-adres van de monitor.
+5. For later updates, choose **Wirelessly** in the ESPHome Dashboard or build and upload to the monitor's IP address.
 
    ```sh
    esphome compile ecg-display.yaml
    esphome upload ecg-display.yaml --device 192.168.1.50
    ```
 
-## Gebruik
+## Using the monitor
 
-- Bevochtig de elektroden, klik de H10-zender op de borstband en doe de band om. De monitor koppelt automatisch met het geconfigureerde adres. Maak bij verbindingsproblemen de H10 vrij door andere apps die ECG uitlezen tijdelijk te sluiten.
-- Tik op de grafiekschaal om te wisselen tussen ±0,5, ±1, ±2 en ±4 mV. **Pauzeren** bevriest alleen de grafiek. De opname en hartslagweergave lopen door. Ontbrekende ECG-pakketten laten een opening in de grafiek achter.
-- Gebruik de Shelly voor een markering. Het scherm bevestigt zodra de markering op de kaart is weggeschreven. Herhaalde Bluetooth-advertenties met hetzelfde pakketnummer leveren één markering op.
+- Moisten the electrodes, clip the H10 transmitter onto the chest strap, and put it on. The monitor connects automatically to the configured Bluetooth address. If it has trouble connecting, close other apps that are reading ECG from the H10.
+- Tap the graph scale to cycle through ±0.5, ±1, ±2, and ±4 mV. **Pause** freezes the graph while recording and heart rate updates continue. Missing ECG packets appear as gaps.
+- Press the Shelly button to log a symptom. The screen confirms when the marker has been written to microSD. Repeated Bluetooth advertisements with the same packet ID produce one marker.
 
-  | Shelly | Markering |
+  | Button presses | Symptom marker |
   | --- | --- |
-  | 1× | Symptoom |
-  | 2× | Duizeligheid |
-  | 3× | Hartkloppingen |
+  | 1 | Symptom |
+  | 2 | Dizziness |
+  | 3 | Heart palpitations |
 
-- De opname start automatisch na inschakelen met een kaart. Tik op **Stoppen** en wacht op **SD: veilig te verwijderen** voordat je de kaart uitneemt. Met **Starten** open je een nieuwe opname.
+- Recording starts automatically at power-on when a card is available. Tap **Stop** and wait for **SD: safe to remove** before removing the card. Tap **Start** to begin a new recording.
 
-## Bestanden op de microSD-kaart
+## microSD files
 
-Elke opname heeft een eigen map (`R` gevolgd door zeven hexadecimale tekens) met twee CSV-bestanden.
+Each recording has its own directory named `R` followed by seven hexadecimal characters. It contains two CSV files.
 
-| Bestand | Kolommen |
+| File | Columns |
 | --- | --- |
 | `ecg.csv` | `boot_us`, `polar_ns`, `ecg_uv`, `connection` |
 | `events.csv` | `boot_us`, `utc_ms`, `sequence`, `presses`, `symptom` |
 
-Koppel ECG en symptomen op `boot_us`, de tijd sinds het inschakelen in microseconden. De monitor legt de Polar-sensortijd bij het eerste ontvangen pakket op die tijdas. De BLE-ontvangstvertraging en de tijd die de Shelly nodig heeft om meerdere klikken te herkennen kunnen de uitlijning beïnvloeden. `polar_ns` bewaart de Polar-tijd per sample en `connection` verandert na een nieuwe verbinding of een sprong in de sensortijd. `utc_ms` wordt ingevuld zodra de klok via SNTP gesynchroniseerd is. Opnemen en uitlijnen op `boot_us` werken ook zonder wifi.
+Join ECG samples and symptom markers using `boot_us`, the number of microseconds since the monitor started. The monitor aligns the first received Polar packet with that clock. Bluetooth reception latency and the time the Shelly needs to recognize multiple presses can affect alignment. `polar_ns` stores the Polar timestamp for each sample. `connection` changes after a reconnection or a jump in sensor time. `utc_ms` is populated once SNTP synchronizes the clock. Recording and alignment via `boot_us` work offline.
 
-## Optioneel MQTT
+The `symptom` field in CSV and MQTT uses `symptom`, `dizziness`, or `heart palpitations`. Use the numeric `presses` field to combine recordings from different firmware versions.
 
-Activeer het `packages`-blok onderaan `ecg-display.yaml` en vul de MQTT-instellingen in `secrets.yaml` in. Abonneer je analysecontainer op `${device_name}/ecg` en `${device_name}/symptom`. Standaard is `${device_name}` gelijk aan `ecg-display`.
+## Optional MQTT
 
-- **`ecg-display/ecg`** bevat één JSON-bericht per BLE-frame met `boot_id`, `connection`, `last_boot_us`, `last_polar_ns`, `sample_rate_hz` en `ecg_uv`. De array loopt van oudste naar nieuwste sample. `last_polar_ns` is een string om de volledige 64-bits waarde te behouden. Elke sample ligt ongeveer `1_000_000 / sample_rate_hz` µs vóór de volgende.
-- **`ecg-display/symptom`** bevat `boot_id`, `boot_us`, `utc_ms` (of `null`), `sequence`, `presses` en `symptom`. Gebruik `boot_id` om berichten uit dezelfde startsessie samen te voegen.
-- Beide topics gebruiken QoS 0 zonder retain. MQTT stuurt alleen live berichten wanneer de broker bereikbaar is. De microSD-opname loopt dan zelfstandig door.
+Uncomment the `packages` block at the bottom of `ecg-display.yaml` and fill in the MQTT settings in `secrets.yaml`. Subscribe your analysis container to `${device_name}/ecg` and `${device_name}/symptom`. `${device_name}` defaults to `ecg-display`.
+
+- **`ecg-display/ecg`** publishes one JSON message per Bluetooth frame with `boot_id`, `connection`, `last_boot_us`, `last_polar_ns`, `sample_rate_hz`, and `ecg_uv`. Samples in the array run from oldest to newest. `last_polar_ns` is a string to preserve the full 64-bit value. Consecutive samples are approximately `1_000_000 / sample_rate_hz` microseconds apart.
+- **`ecg-display/symptom`** publishes `boot_id`, `boot_us`, `utc_ms` (or `null`), `sequence`, `presses`, and `symptom`. Use `boot_id` to group messages from the same boot session.
+- Both topics use QoS 0 with retain disabled. Live messages are sent while the broker is reachable. The microSD recording runs independently.
 
 ## Tests
 
@@ -65,8 +67,8 @@ cc -std=c17 -Wall -Wextra -Werror -I components/ecg_monitor \
 /tmp/ecg_data_test
 ```
 
-## Bronnen
+## References
 
-- [Waveshare 7B-documentatie](https://docs.waveshare.com/ESP32-S3-Touch-LCD-7B) en [Waveshare-voorbeelden voor RGB, GT911 en SDMMC](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-7B/tree/master/examples/ESP-IDF).
-- [Polar BLE SDK voor de H10](https://github.com/polarofficial/polar-ble-sdk/blob/master/documentation/products/PolarH10.md).
-- [BTHome v2-pakketformaat](https://bthome.io/format/) en [Shelly BLU Button1](https://www.shelly.com/products/shelly-blu-button1-white).
+- [Waveshare 7B documentation](https://docs.waveshare.com/ESP32-S3-Touch-LCD-7B) and [Waveshare RGB, GT911, and SDMMC examples](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-7B/tree/master/examples/ESP-IDF).
+- [Polar BLE SDK for the H10](https://github.com/polarofficial/polar-ble-sdk/blob/master/documentation/products/PolarH10.md).
+- [BTHome v2 packet format](https://bthome.io/format/) and [Shelly BLU Button1](https://www.shelly.com/products/shelly-blu-button1-white).

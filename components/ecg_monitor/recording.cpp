@@ -130,9 +130,9 @@ struct Files {
 
 const char *symptom_label(uint8_t presses) {
   switch (presses) {
-    case 1: return "symptoom";
-    case 2: return "duizeligheid";
-    case 3: return "hartkloppingen";
+    case 1: return "symptom";
+    case 2: return "dizziness";
+    case 3: return "heart palpitations";
     default: return "";
   }
 }

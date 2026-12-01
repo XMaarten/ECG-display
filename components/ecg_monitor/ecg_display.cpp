@@ -35,7 +35,7 @@ struct Scale {
   const char *label;
 };
 constexpr Scale SCALES[] = {
-    {500, "+0,5", "-0,5", "±0,5 mV"},
+    {500, "+0.5", "-0.5", "±0.5 mV"},
     {1000, "+1", "-1", "±1 mV"},
     {2000, "+2", "-2", "±2 mV"},
     {4000, "+4", "-4", "±4 mV"},
@@ -85,7 +85,7 @@ void ECGMonitor::draw_plot_(display::Display &screen, display::BaseFont *small) 
     previous_valid = true;
   }
   if (!paused_ && status_ != PolarStatus::LIVE) {
-    const char *hint = status_ == PolarStatus::SEARCHING ? "Doe de Polar H10-borstband om" : "Wachten op ECG-signaal";
+    const char *hint = status_ == PolarStatus::SEARCHING ? "Wear the Polar H10 chest strap" : "Waiting for ECG signal";
     screen.print(PLOT_X + PLOT_W / 2, PLOT_Y + PLOT_H / 2 - 32, small, TEXT, TextAlign::CENTER, hint);
   }
 }
@@ -94,31 +94,31 @@ void ECGMonitor::draw(display::Display &screen, display::BaseFont *small, displa
                       display::BaseFont *large) {
   if (!painted_) {
     screen.fill(BACKGROUND);
-    screen.print(24, 28, medium, TEXT, "ECG-monitor");
+    screen.print(24, 28, medium, TEXT, "ECG monitor");
     screen.filled_rectangle(24, 96, 740, 477, PANEL);
-    screen.print(45, 114, medium, TEXT, "Laatste 5 seconden");
+    screen.print(45, 114, medium, TEXT, "Last 5 seconds");
     screen.print(736, 162, small, MUTED, TextAlign::TOP_RIGHT, "mV");
     for (int i = 0; i <= ECG_WINDOW_SECONDS; ++i) {
       const int x = PLOT_X + (PLOT_W - 1) * i / ECG_WINDOW_SECONDS;
       screen.printf(x, 507, small, MUTED, TextAlign::TOP_CENTER, "%d s", i - ECG_WINDOW_SECONDS);
     }
     screen.filled_rectangle(784, 96, 215, 153, PANEL);
-    screen.print(801, 110, medium, TEXT, "Hartslag");
-    screen.print(801, 213, small, MUTED, "slagen per minuut");
+    screen.print(801, 110, medium, TEXT, "Heart rate");
+    screen.print(801, 213, small, MUTED, "beats per minute");
     screen.filled_rectangle(784, 262, 215, 135, PANEL);
-    screen.print(801, 273, medium, TEXT, "Opname");
+    screen.print(801, 273, medium, TEXT, "Recording");
     screen.filled_rectangle(784, 410, 215, 163, PANEL);
-    screen.print(801, 421, small, MUTED, "Grafiekschaal");
+    screen.print(801, 421, small, MUTED, "Graph scale");
   }
 
   if (!painted_ || shown_status_ != status_) {
     shown_status_ = status_;
     const char *text;
     switch (status_) {
-      case PolarStatus::LIVE: text = "Polar H10 verbonden"; break;
-      case PolarStatus::CONNECTING: text = "Verbinden"; break;
-      case PolarStatus::STARTING: text = "ECG starten"; break;
-      default: text = "Polar H10 zoeken"; break;
+      case PolarStatus::LIVE: text = "Polar H10 connected"; break;
+      case PolarStatus::CONNECTING: text = "Connecting"; break;
+      case PolarStatus::STARTING: text = "Starting ECG"; break;
+      default: text = "Searching for Polar H10"; break;
     }
     screen.filled_rectangle(747, 25, 252, 47, PANEL);
     screen.filled_circle(767, 48, 5, status_ == PolarStatus::LIVE ? MINT : AMBER);
@@ -149,9 +149,9 @@ void ECGMonitor::draw(display::Display &screen, display::BaseFont *small, displa
   }
   if (controls_dirty_) {
     screen.filled_rectangle(45, 155, 445, 35, PANEL);
-    screen.print(45, 162, small, paused_ ? AMBER : MUTED, paused_ ? "Grafiek gepauzeerd" : "Ruw signaal / 130 Hz");
+    screen.print(45, 162, small, paused_ ? AMBER : MUTED, paused_ ? "Graph paused" : "Raw signal / 130 Hz");
     button(screen, small, SCALE_Y, SCALES[scale_].label);
-    button(screen, small, PAUSE_Y, paused_ ? "Hervatten" : "Pauzeren", paused_ || status_ == PolarStatus::LIVE);
+    button(screen, small, PAUSE_Y, paused_ ? "Resume" : "Pause", paused_ || status_ == PolarStatus::LIVE);
     controls_dirty_ = false;
   }
 
@@ -162,17 +162,17 @@ void ECGMonitor::draw(display::Display &screen, display::BaseFont *small, displa
     shown_drops_ = drops;
     const char *state;
     switch (card) {
-      case CardStatus::RECORDING: state = drops ? "SD: pakketten gemist" : "SD: schrijft"; break;
-      case CardStatus::OPENING: state = "SD: openen"; break;
-      case CardStatus::MISSING: state = "SD: niet beschikbaar"; break;
-      case CardStatus::STOPPING: state = "SD: afsluiten"; break;
-      case CardStatus::ERROR: state = "SD: schrijffout"; break;
-      default: state = "SD: veilig te verwijderen"; break;
+      case CardStatus::RECORDING: state = drops ? "SD: packets dropped" : "SD: recording"; break;
+      case CardStatus::OPENING: state = "SD: opening"; break;
+      case CardStatus::MISSING: state = "SD: unavailable"; break;
+      case CardStatus::STOPPING: state = "SD: closing"; break;
+      case CardStatus::ERROR: state = "SD: write error"; break;
+      default: state = "SD: safe to remove"; break;
     }
     screen.filled_rectangle(794, 306, 195, 28, PANEL);
     screen.print(801, 306, small, card == CardStatus::RECORDING && !drops ? MINT : AMBER, state);
     const bool running = card == CardStatus::OPENING || card == CardStatus::RECORDING || card == CardStatus::MISSING;
-    button(screen, small, RECORD_Y, running ? "Stoppen" : "Starten", card != CardStatus::STOPPING);
+    button(screen, small, RECORD_Y, running ? "Stop" : "Start", card != CardStatus::STOPPING);
   }
 
   const bool saved = last_marker_.sequence != 0 && recording_.saved_marker() == last_marker_.sequence;
@@ -186,9 +186,9 @@ void ECGMonitor::draw(display::Display &screen, display::BaseFont *small, displa
     shown_marker_state_ = marker_state;
     screen.filled_rectangle(45, 537, 699, 27, PANEL);
     if (shown_marker_ == 0) {
-      screen.print(45, 538, small, MUTED, "Shelly: wacht op een symptoommarkering");
+      screen.print(45, 538, small, MUTED, "Shelly: waiting for a symptom marker");
     } else {
-      const char *action = saved ? "opgeslagen" : pending ? "bezig met opslaan" : "niet opgeslagen op SD";
+      const char *action = saved ? "saved" : pending ? "saving" : "not saved to SD";
       screen.printf(45, 538, small, saved ? MINT : AMBER, "Shelly: %s (%s)", symptom_label(last_marker_.presses), action);
     }
   }

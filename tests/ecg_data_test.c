@@ -120,6 +120,6 @@ int main(void)
     test_heart_rate();
     test_shelly();
     test_window();
-    puts("ECG, hartslag, Shelly en grafiekbuffer getest");
+    puts("ECG, heart rate, Shelly, and graph buffer tests passed");
     return 0;
 }
