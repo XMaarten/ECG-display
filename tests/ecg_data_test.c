@@ -1,0 +1,125 @@
+#include "ecg_data.h"
+
+#include <assert.h>
+#include <stdio.h>
+
+#define PERIOD_NS (UINT64_C(1000000000) / ECG_HZ)
+
+static void test_pmd(void)
+{
+    uint8_t bytes[] = {
+        0x00, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 0x00,
+        0x01, 0x00, 0x00, 0xff, 0xff, 0xff, 0x00, 0x00, 0x80, 0xff, 0xff, 0x7f,
+    };
+    ecg_frame_t frame;
+    assert(ecg_parse_frame(bytes, sizeof(bytes), &frame));
+    assert(frame.timestamp_ns == UINT64_C(0x1122334455667788));
+    assert(frame.count == 4);
+    assert(frame.microvolts[0] == 1);
+    assert(frame.microvolts[1] == -1);
+    assert(frame.microvolts[2] == -8388608);
+    assert(frame.microvolts[3] == 8388607);
+
+    assert(!ecg_parse_frame(bytes, 10, &frame));
+    assert(!ecg_parse_frame(bytes, sizeof(bytes) - 1, &frame));
+    bytes[9] = 0x80;
+    assert(!ecg_parse_frame(bytes, sizeof(bytes), &frame));
+    bytes[9] = 0;
+    bytes[0] = 2;
+    assert(!ecg_parse_frame(bytes, sizeof(bytes), &frame));
+
+    uint8_t oversized[10 + (ECG_MAX_FRAME_POINTS + 1) * 3] = {0};
+    assert(!ecg_parse_frame(oversized, sizeof(oversized), &frame));
+    assert(ecg_parse_frame(oversized, sizeof(oversized) - 3, &frame));
+    assert(frame.count == ECG_MAX_FRAME_POINTS);
+}
+
+static void test_heart_rate(void)
+{
+    const uint8_t short_hr[] = {0x16, 75, 0xc3, 0x02};
+    const uint8_t wide_hr[] = {0x01, 0x02, 0x01};
+    uint16_t bpm = 0;
+    assert(ecg_parse_heart_rate(short_hr, sizeof(short_hr), &bpm) && bpm == 75);
+    assert(ecg_parse_heart_rate(wide_hr, sizeof(wide_hr), &bpm) && bpm == 258);
+    assert(!ecg_parse_heart_rate(wide_hr, 2, &bpm));
+    assert(!ecg_parse_heart_rate(short_hr, 1, &bpm));
+}
+
+static void test_shelly(void)
+{
+    uint8_t bytes[] = {0x44, 0x00, 0x9a, 0x01, 98, 0x3a, 1};
+    uint8_t packet = 0;
+    uint8_t presses = 0;
+    for (uint8_t expected = 1; expected <= 3; ++expected) {
+        bytes[6] = expected;
+        assert(ecg_parse_shelly(bytes, sizeof(bytes), &packet, &presses));
+        assert(packet == 0x9a && presses == expected);
+    }
+    bytes[6] = 4;
+    assert(!ecg_parse_shelly(bytes, sizeof(bytes), &packet, &presses));
+    bytes[6] = 0;
+    assert(!ecg_parse_shelly(bytes, sizeof(bytes), &packet, &presses));
+    bytes[6] = 1;
+    assert(!ecg_parse_shelly(bytes, sizeof(bytes) - 1, &packet, &presses));
+    bytes[0] = 0x45;
+    assert(!ecg_parse_shelly(bytes, sizeof(bytes), &packet, &presses));
+    const uint8_t missing_packet_id[] = {0x44, 0x01, 98, 0x3a, 3};
+    assert(!ecg_parse_shelly(missing_packet_id, sizeof(missing_packet_id), &packet, &presses));
+}
+
+static void test_window(void)
+{
+    ecg_window_t window;
+    int32_t points[ECG_WINDOW_POINTS];
+    const size_t last = ECG_WINDOW_POINTS - 1;
+    ecg_window_reset(&window);
+    ecg_window_copy(&window, points);
+    assert(points[0] == ECG_NO_POINT && points[last] == ECG_NO_POINT);
+
+    ecg_frame_t frame = {.timestamp_ns = 2 * PERIOD_NS, .count = 2, .microvolts = {1, 2}};
+    ecg_window_push(&window, &frame);
+    ecg_window_push(&window, &frame); // A repeated frame adds no points.
+    ecg_window_copy(&window, points);
+    assert(points[last - 2] == ECG_NO_POINT && points[last - 1] == 1 && points[last] == 2);
+
+    frame.timestamp_ns += 4 * PERIOD_NS;
+    frame.microvolts[0] = 5;
+    frame.microvolts[1] = 6;
+    ecg_window_push(&window, &frame);
+    ecg_window_copy(&window, points);
+    assert(points[last - 4] == 2);
+    assert(points[last - 3] == ECG_NO_POINT && points[last - 2] == ECG_NO_POINT);
+    assert(points[last - 1] == 5 && points[last] == 6);
+
+    frame.count = 1;
+    for (int32_t i = 0; i < ECG_WINDOW_POINTS + 23; ++i) {
+        frame.timestamp_ns += PERIOD_NS;
+        frame.microvolts[0] = i;
+        ecg_window_push(&window, &frame);
+    }
+    ecg_window_copy(&window, points);
+    for (size_t i = 0; i < ECG_WINDOW_POINTS; ++i) {
+        assert(points[i] == 23 + (int32_t)i);
+    }
+
+    frame.timestamp_ns += ECG_WINDOW_POINTS * PERIOD_NS;
+    ecg_window_push(&window, &frame);
+    ecg_window_copy(&window, points);
+    assert(points[last - 1] == ECG_NO_POINT && points[last] == frame.microvolts[0]);
+
+    frame.timestamp_ns = PERIOD_NS;
+    frame.microvolts[0] = 19;
+    ecg_window_push(&window, &frame);
+    ecg_window_copy(&window, points);
+    assert(points[last - 1] == ECG_NO_POINT && points[last] == 19);
+}
+
+int main(void)
+{
+    test_pmd();
+    test_heart_rate();
+    test_shelly();
+    test_window();
+    puts("ECG, hartslag, Shelly en grafiekbuffer getest");
+    return 0;
+}

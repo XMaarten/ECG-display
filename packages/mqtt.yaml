@@ -1,0 +1,8 @@
+mqtt:
+  broker: !secret mqtt_broker
+  username: !secret mqtt_username
+  password: !secret mqtt_password
+  topic_prefix: ${device_name}
+  discovery: false
+  reboot_timeout: 0s
+  idf_send_async: true
