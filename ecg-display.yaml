@@ -14,7 +14,12 @@ esp32:
   framework:
     type: esp-idf
     sdkconfig_options:
-      CONFIG_LCD_RGB_RESTART_IN_VSYNC: "y"
+      CONFIG_LCD_RGB_RESTART_IN_VSYNC: "n"
+      CONFIG_SPIRAM_XIP_FROM_PSRAM: "y"
+      CONFIG_ESP32S3_DATA_CACHE_64KB: "y"
+      CONFIG_ESP32S3_DATA_CACHE_LINE_64B: "y"
+      CONFIG_COMPILER_OPTIMIZATION_SIZE: "n"
+      CONFIG_COMPILER_OPTIMIZATION_PERF: "y"
 
 psram:
   mode: octal
@@ -41,7 +46,7 @@ external_components:
   - source:
       type: local
       path: components
-    components: [ecg_monitor]
+    components: [ecg_monitor, buffered_rgb]
 
 esp32_ble_tracker:
   scan_parameters:
@@ -76,14 +81,15 @@ waveshare_io_ch32v003:
 # The 7B has a 1024 x 600 RGB panel and a CH32V003 expander.
 # RPI supplies an RGB model without an SPI initialization sequence.
 display:
-  - platform: mipi_rgb
+  - platform: buffered_rgb
     id: screen
     model: RPI
     dimensions:
       width: 1024
       height: 600
     color_order: RGB
-    byte_order: little_endian
+    # ESPHome maps grouped RGB pins in the same byte order.
+    byte_order: big_endian
     pclk_frequency: 24MHz
     pclk_inverted: true
     hsync_pulse_width: 162

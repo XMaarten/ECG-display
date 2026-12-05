@@ -1,12 +1,12 @@
 # ECG Display
 
-An ESPHome monitor for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 MB flash, 8 MB PSRAM), **Polar H10**, and **Shelly BLU Button1**. The screen shows five seconds of raw ECG at 130 Hz, the current heart rate, and orange Shelly event markers. The board saves ECG and symptom markers to microSD. It can also stream both over MQTT to a separate analysis container.
+An ESPHome monitor for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 MB flash, 8 MB PSRAM), **Polar H10**, and **Shelly BLU Button1**. The screen shows five seconds of live ECG at 130 Hz, the current heart rate, and orange Shelly event markers. The board saves raw ECG and symptom markers to microSD. It can also stream both over MQTT to a separate analysis container.
 
 ## Using the monitor
 
 - Enter your Bluetooth MAC addresses and network details in `secrets.yaml` using `secrets.example.yaml` as a template. Insert a FAT32-formatted microSD card and configure the Shelly to send unencrypted BTHome v2 advertisements.
 - Moisten the electrodes, clip the H10 transmitter onto the chest strap, and put it on. The monitor connects automatically to the configured Bluetooth address. If it has trouble connecting, close other apps that are reading ECG from the H10.
-- The graph shows the last five seconds at a fixed ±1 mV scale. Missing ECG packets appear as gaps. ECG recording starts automatically when the monitor receives valid samples and resumes when the signal returns.
+- The graph shows the last five seconds at a fixed ±1 mV scale. Display-only baseline correction keeps slow drift and electrode offset around zero. CSV and MQTT contain the raw samples. Missing ECG packets appear as gaps. Recording starts automatically when valid samples arrive and resumes when the signal returns.
 - Press the Shelly button to log a symptom whenever the microSD card is available. An orange line marks the button event on the ECG graph and scrolls out of view with the trace. Repeated Bluetooth advertisements with the same packet ID produce one marker.
 
   | Button presses | Symptom marker |
@@ -51,5 +51,6 @@ cc -std=c17 -Wall -Wextra -Werror -I components/ecg_monitor \
 ## References
 
 - [Waveshare 7B documentation](https://docs.waveshare.com/ESP32-S3-Touch-LCD-7B) and [Waveshare RGB, GT911, and SDMMC examples](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-7B/tree/master/examples/ESP-IDF).
+- [Espressif RGB LCD guidance for screen drift and DMA buffering](https://docs.espressif.com/projects/esp-techpedia/en/latest/esp-friends/advanced-development/lcd-application-note/rgb-summary.html).
 - [Polar BLE SDK for the H10](https://github.com/polarofficial/polar-ble-sdk/blob/master/documentation/products/PolarH10.md).
 - [BTHome v2 packet format](https://bthome.io/format/) and [Shelly BLU Button1](https://www.shelly.com/products/shelly-blu-button1-white).

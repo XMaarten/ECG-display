@@ -80,38 +80,64 @@ static void test_window(void)
     ecg_window_push(&window, &frame);
     ecg_window_push(&window, &frame); // A repeated frame adds no points.
     ecg_window_copy(&window, points);
-    assert(points[last - 2] == ECG_NO_POINT && points[last - 1] == 1 && points[last] == 2);
+    assert(points[last - 2] == ECG_NO_POINT && points[last - 1] == 0 && points[last] == 1);
 
     frame.timestamp_ns += 4 * PERIOD_NS;
     frame.microvolts[0] = 5;
     frame.microvolts[1] = 6;
     ecg_window_push(&window, &frame);
     ecg_window_copy(&window, points);
-    assert(points[last - 4] == 2);
+    assert(points[last - 4] == 1);
     assert(points[last - 3] == ECG_NO_POINT && points[last - 2] == ECG_NO_POINT);
-    assert(points[last - 1] == 5 && points[last] == 6);
+    assert(points[last - 1] == 3 && points[last] == 4);
 
+    int32_t history[ECG_WINDOW_POINTS + 23];
     frame.count = 1;
     for (int32_t i = 0; i < ECG_WINDOW_POINTS + 23; ++i) {
         frame.timestamp_ns += PERIOD_NS;
-        frame.microvolts[0] = i;
+        frame.microvolts[0] = (i * 197) % 511;
+        const size_t index = window.next;
         ecg_window_push(&window, &frame);
+        assert(window.next == (index + 1) % ECG_WINDOW_POINTS);
+        history[i] = window.microvolts[index];
     }
     ecg_window_copy(&window, points);
     for (size_t i = 0; i < ECG_WINDOW_POINTS; ++i) {
-        assert(points[i] == 23 + (int32_t)i);
+        assert(points[i] == history[23 + i]);
     }
 
     frame.timestamp_ns += ECG_WINDOW_POINTS * PERIOD_NS;
     ecg_window_push(&window, &frame);
     ecg_window_copy(&window, points);
-    assert(points[last - 1] == ECG_NO_POINT && points[last] == frame.microvolts[0]);
+    assert(points[last - 1] == ECG_NO_POINT && points[last] == 0);
 
     frame.timestamp_ns = PERIOD_NS;
     frame.microvolts[0] = 19;
     ecg_window_push(&window, &frame);
     ecg_window_copy(&window, points);
-    assert(points[last - 1] == ECG_NO_POINT && points[last] == 19);
+    assert(points[last - 1] == ECG_NO_POINT && points[last] == 0);
+}
+
+static void test_display_baseline(void)
+{
+    ecg_window_t window;
+    ecg_window_reset(&window);
+    ecg_frame_t frame = {.count = 1};
+    for (int32_t i = 0; i < 6 * ECG_HZ; ++i) {
+        const int32_t drift = i < 3 * ECG_HZ ? i : 6 * ECG_HZ - i;
+        const bool peak = i % ECG_HZ == ECG_HZ / 2;
+        const int32_t raw_uv = -1800 + 2 * drift + (peak ? 830 : 0);
+        frame.timestamp_ns += PERIOD_NS;
+        frame.microvolts[0] = raw_uv;
+        ecg_window_push(&window, &frame);
+        assert(frame.microvolts[0] == raw_uv);
+        const int32_t centered = window.microvolts[(window.next + ECG_WINDOW_POINTS - 1) % ECG_WINDOW_POINTS];
+        if (peak) {
+            assert(centered > 700 && centered < 950);
+        } else {
+            assert(centered > -120 && centered < 120);
+        }
+    }
 }
 
 int main(void)
@@ -120,6 +146,7 @@ int main(void)
     test_heart_rate();
     test_shelly();
     test_window();
-    puts("ECG, heart rate, Shelly, and graph buffer tests passed");
+    test_display_baseline();
+    puts("ECG, heart rate, Shelly, graph buffer, and display baseline tests passed");
     return 0;
 }

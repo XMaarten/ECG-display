@@ -4,6 +4,8 @@
 
 #define PMD_HEADER_SIZE 10
 #define ECG_SAMPLE_SIZE 3
+// At 130 Hz, this one-pole baseline tracker has a cutoff of about 0.5 Hz.
+#define BASELINE_ALPHA (1.0f / 42.0f)
 
 bool ecg_parse_frame(const uint8_t *bytes, size_t length, ecg_frame_t *frame)
 {
@@ -76,6 +78,7 @@ void ecg_window_reset(ecg_window_t *window)
     window->next = 0;
     window->count = 0;
     window->last_timestamp_ns = 0;
+    window->baseline_uv = 0.0f;
 }
 
 static void append(ecg_window_t *window, int32_t point)
@@ -108,8 +111,13 @@ void ecg_window_push(ecg_window_t *window, const ecg_frame_t *frame)
             }
         }
     }
+    if (window->count == 0 && frame->count != 0) {
+        window->baseline_uv = (float)frame->microvolts[0];
+    }
     for (size_t i = 0; i < frame->count; ++i) {
-        append(window, frame->microvolts[i]);
+        const float centered_uv = (float)frame->microvolts[i] - window->baseline_uv;
+        append(window, (int32_t)centered_uv);
+        window->baseline_uv += centered_uv * BASELINE_ALPHA;
     }
     window->last_timestamp_ns = frame->timestamp_ns;
 }
