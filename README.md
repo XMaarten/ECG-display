@@ -17,6 +17,10 @@ An ESPHome monitor for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 
 
 - Before removing the card, take off the chest strap. Once the trace clears, wait at least two more seconds for buffered samples to sync, then switch off the monitor. If the ESPHome logs report a microSD write error, switch off the monitor and check the card before restarting.
 
+## Updating the firmware
+
+ESPHome checks GitHub `main` for both external components each time it validates the configuration because `refresh` is set to `0s`. Build and upload the firmware through ESPHome to apply the updates to the board. Apply any changes to `ecg-display.yaml` separately to your device configuration. [ESPHome external component refresh](https://esphome.io/components/external_components/#refresh)
+
 ## microSD files
 
 The monitor creates a directory when it receives the first ECG packet or symptom marker it can save after power-on. The directory name starts with `R` followed by seven hexadecimal characters. Its two CSV files cover the same power-on session, including Bluetooth reconnections.
