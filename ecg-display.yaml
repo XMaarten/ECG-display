@@ -111,20 +111,12 @@ display:
     reset_pin: {waveshare_io_ch32v003: board_io, number: 3}
     auto_clear_enabled: false
     update_interval: 150ms
-    lambda: id(monitor).draw(it, id(font_small), id(font_medium), id(font_large));
+    lambda: id(monitor).draw(it, id(font_large));
 
 font:
-  - file: "gfonts://Barlow@500"
-    id: font_small
-    size: 20
-    glyphs: ' ()+.-0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
-  - file: "gfonts://Barlow@600"
-    id: font_medium
-    size: 29
-    glyphs: '0123456789BPM'
   - file: "gfonts://Barlow@600"
     id: font_large
-    size: 112
+    size: 136
     glyphs: ' -0123456789'
 
 # For MQTT, uncomment the package below and fill in the MQTT secrets.

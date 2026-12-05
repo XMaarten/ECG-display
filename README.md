@@ -1,6 +1,6 @@
 # ECG Display
 
-An ESPHome monitor for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 MB flash, 8 MB PSRAM), **Polar H10**, and **Shelly BLU Button1**. The screen shows five seconds of live ECG at 130 Hz, the current heart rate, and orange Shelly event markers. The board saves raw ECG and symptom markers to microSD. It can also stream both over MQTT to a separate analysis container.
+An ESPHome monitor for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 MB flash, 8 MB PSRAM), **Polar H10**, and **Shelly BLU Button1**. The black screen shows a large heart-rate number above a green five-second ECG trace with orange Shelly event markers. The board saves raw ECG and symptom markers to microSD. It can also stream both over MQTT to a separate analysis container.
 
 ## Using the monitor
 

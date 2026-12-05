@@ -6,35 +6,25 @@
 namespace esphome::ecg_monitor {
 namespace {
 using display::TextAlign;
-const Color BACKGROUND{10, 17, 25};
-const Color PANEL{17, 29, 41};
-const Color PLOT{13, 24, 34};
-const Color GRID{44, 64, 81};
-const Color TEXT{240, 246, 250};
-const Color MUTED{162, 185, 203};
-const Color MINT{93, 228, 181};
+const Color BLACK{0, 0, 0};
+const Color WHITE{255, 255, 255};
+const Color TRACE{64, 234, 117};
 const Color MARKER{255, 150, 60};
 
-constexpr int PLOT_X = 80;
-constexpr int PLOT_Y = 55;
-constexpr int PLOT_W = 657;
-constexpr int PLOT_H = 481;
-constexpr int PANEL_H = 552;
+constexpr int CENTER_X = 512;
+constexpr int BPM_Y = 152;
+constexpr int BPM_AREA_W = 512;
+constexpr int BPM_AREA_H = 200;
+constexpr int PLOT_W = 652;
+constexpr int PLOT_X = CENTER_X - PLOT_W / 2;
+constexpr int PLOT_Y = 375;
+constexpr int PLOT_H = 190;
 constexpr int32_t SCALE_UV = 1000;
 constexpr int64_t WINDOW_US = ECG_WINDOW_SECONDS * INT64_C(1000000);
-constexpr int HEART_X = 784;
-constexpr int HEART_W = 216;
-constexpr int HEART_CENTER_X = HEART_X + HEART_W / 2;
 }  // namespace
 
-void ECGMonitor::draw_plot_(display::Display &screen, display::BaseFont *small, int64_t end_us) {
-  screen.filled_rectangle(PLOT_X, PLOT_Y, PLOT_W, PLOT_H, PLOT);
-  for (int i = 0; i <= 4; ++i) {
-    screen.horizontal_line(PLOT_X, PLOT_Y + (PLOT_H - 1) * i / 4, PLOT_W, GRID);
-  }
-  for (int i = 0; i <= ECG_WINDOW_SECONDS; ++i) {
-    screen.vertical_line(PLOT_X + (PLOT_W - 1) * i / ECG_WINDOW_SECONDS, PLOT_Y, PLOT_H, GRID);
-  }
+void ECGMonitor::draw_plot_(display::Display &screen, int64_t end_us) {
+  screen.filled_rectangle(PLOT_X, PLOT_Y, PLOT_W, PLOT_H, BLACK);
 
   int previous_x = 0;
   int previous_y = 0;
@@ -49,10 +39,10 @@ void ECGMonitor::draw_plot_(display::Display &screen, display::BaseFont *small, 
     const int clamped = std::clamp(point, -SCALE_UV, SCALE_UV);
     const int y = PLOT_Y + (SCALE_UV - clamped) * (PLOT_H - 2) / (2 * SCALE_UV);
     if (previous_valid) {
-      screen.line(previous_x, previous_y, x, y, MINT);
-      screen.line(previous_x, previous_y + 1, x, y + 1, MINT);
+      screen.line(previous_x, previous_y, x, y, TRACE);
+      screen.line(previous_x, previous_y + 1, x, y + 1, TRACE);
     } else {
-      screen.draw_pixel_at(x, y, MINT);
+      screen.draw_pixel_at(x, y, TRACE);
     }
     previous_x = x;
     previous_y = y;
@@ -72,27 +62,11 @@ void ECGMonitor::draw_plot_(display::Display &screen, display::BaseFont *small, 
     screen.vertical_line(x + 1, PLOT_Y, PLOT_H, MARKER);
     markers_visible_ = true;
   }
-  if (status_ != PolarStatus::LIVE) {
-    const char *hint = status_ == PolarStatus::SEARCHING ? "Wear the Polar H10 chest strap" : "Waiting for ECG signal";
-    screen.print(PLOT_X + PLOT_W / 2, PLOT_Y + PLOT_H / 2, small, TEXT, TextAlign::CENTER, hint);
-  }
 }
 
-void ECGMonitor::draw(display::Display &screen, display::BaseFont *small, display::BaseFont *medium,
-                      display::BaseFont *large) {
+void ECGMonitor::draw(display::Display &screen, display::BaseFont *bpm_font) {
   if (!painted_) {
-    screen.fill(BACKGROUND);
-    screen.filled_rectangle(24, 24, 740, PANEL_H, PANEL);
-    screen.print(736, 26, small, MUTED, TextAlign::TOP_RIGHT, "mV");
-    screen.print(72, PLOT_Y - 10, small, MUTED, TextAlign::TOP_RIGHT, "+1");
-    screen.print(72, PLOT_Y + PLOT_H / 2 - 11, small, MUTED, TextAlign::TOP_RIGHT, "0");
-    screen.print(72, PLOT_Y + PLOT_H - 13, small, MUTED, TextAlign::TOP_RIGHT, "-1");
-    for (int i = 0; i <= ECG_WINDOW_SECONDS; ++i) {
-      const int x = PLOT_X + (PLOT_W - 1) * i / ECG_WINDOW_SECONDS;
-      screen.printf(x, PLOT_Y + PLOT_H + 8, small, MUTED, TextAlign::TOP_CENTER, "%d s", i - ECG_WINDOW_SECONDS);
-    }
-    screen.filled_rectangle(HEART_X, 24, HEART_W, PANEL_H, PANEL);
-    screen.print(HEART_CENTER_X, 370, medium, MUTED, TextAlign::CENTER, "BPM");
+    screen.fill(BLACK);
   }
 
   const int64_t now = esp_timer_get_time();
@@ -103,18 +77,17 @@ void ECGMonitor::draw(display::Display &screen, display::BaseFont *small, displa
     shown_status_ = status_;
     shown_revision_ = revision_;
     shown_marker_sequence_ = marker_sequence_;
-    draw_plot_(screen, small, live ? last_ecg_boot_us_ : now);
+    draw_plot_(screen, live ? last_ecg_boot_us_ : now);
   }
 
   const uint16_t bpm = now - last_bpm_us_ < 5000000 ? bpm_ : 0;
   if (!painted_ || bpm != shown_bpm_) {
     shown_bpm_ = bpm;
-    screen.filled_rectangle(HEART_X, 207, HEART_W, 139, PANEL);
+    screen.filled_rectangle(CENTER_X - BPM_AREA_W / 2, BPM_Y - BPM_AREA_H / 2, BPM_AREA_W, BPM_AREA_H, BLACK);
     if (bpm) {
-      screen.printf(HEART_CENTER_X, 276, bpm < 1000 ? large : medium, MINT, TextAlign::CENTER, "%u",
-                    static_cast<unsigned>(bpm));
+      screen.printf(CENTER_X, BPM_Y, bpm_font, WHITE, TextAlign::CENTER, "%u", static_cast<unsigned>(bpm));
     } else {
-      screen.print(HEART_CENTER_X, 276, large, MINT, TextAlign::CENTER, "--");
+      screen.print(CENTER_X, BPM_Y, bpm_font, WHITE, TextAlign::CENTER, "--");
     }
   }
   painted_ = true;

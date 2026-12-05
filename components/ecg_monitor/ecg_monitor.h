@@ -20,8 +20,11 @@ class ECGMonitor : public Component, public ble_client::BLEClientNode {
                            esp_ble_gattc_cb_param_t *param) override;
 
   void shelly(const uint8_t *data, size_t length);
-  void draw(display::Display &screen, display::BaseFont *small, display::BaseFont *medium,
-            display::BaseFont *large);
+  void draw(display::Display &screen, display::BaseFont *bpm_font);
+  // Keep the display lambda in existing ESPHome configurations compatible.
+  void draw(display::Display &screen, display::BaseFont *, display::BaseFont *, display::BaseFont *large) {
+    this->draw(screen, large);
+  }
 
  private:
   enum class PolarStatus : uint8_t { SEARCHING, CONNECTING, STARTING, LIVE };
@@ -39,7 +42,7 @@ class ECGMonitor : public Component, public ble_client::BLEClientNode {
   void reset_link_();
   void publish_(const ECGPacket &packet);
   void publish_(const Symptom &symptom);
-  void draw_plot_(display::Display &screen, display::BaseFont *small, int64_t end_us);
+  void draw_plot_(display::Display &screen, int64_t end_us);
 
   std::array<Channel, 3> channel_{};
   size_t subscription_{0};
