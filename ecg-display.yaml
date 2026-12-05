@@ -110,7 +110,7 @@ display:
       - {waveshare_io_ch32v003: board_io, number: 2}
     reset_pin: {waveshare_io_ch32v003: board_io, number: 3}
     auto_clear_enabled: false
-    update_interval: 150ms
+    update_interval: 25ms
     lambda: id(monitor).draw(it, id(font_large));
 
 font:

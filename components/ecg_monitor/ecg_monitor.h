@@ -58,7 +58,6 @@ class ECGMonitor : public Component, public ble_client::BLEClientNode {
   bool time_anchor_{false};
   PolarStatus status_{PolarStatus::SEARCHING};
   ecg_window_t window_{};
-  uint32_t revision_{0};
   int64_t last_bpm_us_{0};
   uint16_t bpm_{0};
 
@@ -73,7 +72,6 @@ class ECGMonitor : public Component, public ble_client::BLEClientNode {
   bool markers_visible_{false};
   PolarStatus shown_status_{PolarStatus::STARTING};
   uint16_t shown_bpm_{0};
-  uint32_t shown_revision_{0};
   uint32_t shown_marker_sequence_{0};
   std::array<int32_t, ECG_WINDOW_POINTS> shown_samples_{};
 };

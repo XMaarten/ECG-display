@@ -2,6 +2,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 
 #define PERIOD_NS (UINT64_C(1000000000) / ECG_HZ)
 
@@ -73,49 +74,81 @@ static void test_window(void)
     int32_t points[ECG_WINDOW_POINTS];
     const size_t last = ECG_WINDOW_POINTS - 1;
     ecg_window_reset(&window);
-    ecg_window_copy(&window, points);
+    ecg_window_copy(&window, points, 0);
     assert(points[0] == ECG_NO_POINT && points[last] == ECG_NO_POINT);
 
     ecg_frame_t frame = {.timestamp_ns = 2 * PERIOD_NS, .count = 2, .microvolts = {1, 2}};
     ecg_window_push(&window, &frame);
     ecg_window_push(&window, &frame); // A repeated frame adds no points.
-    ecg_window_copy(&window, points);
+    ecg_window_copy(&window, points, 0);
     assert(points[last - 2] == ECG_NO_POINT && points[last - 1] == 0 && points[last] == 1);
 
     frame.timestamp_ns += 4 * PERIOD_NS;
     frame.microvolts[0] = 5;
     frame.microvolts[1] = 6;
     ecg_window_push(&window, &frame);
-    ecg_window_copy(&window, points);
+    ecg_window_copy(&window, points, 0);
     assert(points[last - 4] == 1);
     assert(points[last - 3] == ECG_NO_POINT && points[last - 2] == ECG_NO_POINT);
     assert(points[last - 1] == 3 && points[last] == 4);
 
-    int32_t history[ECG_WINDOW_POINTS + 23];
+    int32_t history[ECG_HISTORY_POINTS + 23];
     frame.count = 1;
-    for (int32_t i = 0; i < ECG_WINDOW_POINTS + 23; ++i) {
+    for (size_t i = 0; i < sizeof(history) / sizeof(*history); ++i) {
         frame.timestamp_ns += PERIOD_NS;
         frame.microvolts[0] = (i * 197) % 511;
         const size_t index = window.next;
         ecg_window_push(&window, &frame);
-        assert(window.next == (index + 1) % ECG_WINDOW_POINTS);
+        assert(window.next == (index + 1) % ECG_HISTORY_POINTS);
         history[i] = window.microvolts[index];
     }
-    ecg_window_copy(&window, points);
+    const size_t latest_start = (sizeof(history) / sizeof(*history)) - ECG_WINDOW_POINTS;
+    ecg_window_copy(&window, points, 0);
     for (size_t i = 0; i < ECG_WINDOW_POINTS; ++i) {
-        assert(points[i] == history[23 + i]);
+        assert(points[i] == history[latest_start + i]);
     }
+    ecg_window_copy(&window, points, -104);
+    assert(memcmp(points, history + latest_start - 104, sizeof(points)) == 0);
+    ecg_window_copy(&window, points, 5);
+    assert(memcmp(points, history + latest_start + 5, (ECG_WINDOW_POINTS - 5) * sizeof(*points)) == 0);
+    for (size_t i = ECG_WINDOW_POINTS - 5; i < ECG_WINDOW_POINTS; ++i) {
+        assert(points[i] == ECG_NO_POINT);
+    }
+    ecg_window_copy(&window, points, -ECG_HISTORY_POINTS);
+    assert(points[0] == ECG_NO_POINT && points[last] == ECG_NO_POINT);
 
-    frame.timestamp_ns += ECG_WINDOW_POINTS * PERIOD_NS;
+    frame.timestamp_ns += ECG_HISTORY_POINTS * PERIOD_NS;
     ecg_window_push(&window, &frame);
-    ecg_window_copy(&window, points);
+    ecg_window_copy(&window, points, 0);
     assert(points[last - 1] == ECG_NO_POINT && points[last] == 0);
 
     frame.timestamp_ns = PERIOD_NS;
     frame.microvolts[0] = 19;
     ecg_window_push(&window, &frame);
-    ecg_window_copy(&window, points);
+    ecg_window_copy(&window, points, 0);
     assert(points[last - 1] == ECG_NO_POINT && points[last] == 0);
+}
+
+static void test_batched_playback(void)
+{
+    ecg_window_t window = {.next = 700, .count = 700, .last_timestamp_ns = 700 * PERIOD_NS};
+    for (size_t i = 0; i < window.count; ++i) {
+        window.microvolts[i] = (int32_t)i;
+    }
+    int32_t before[ECG_WINDOW_POINTS];
+    int32_t after[ECG_WINDOW_POINTS];
+    ecg_window_copy(&window, before, -104);
+
+    // At the same playback time, a newly received Bluetooth batch adds no visible motion.
+    ecg_frame_t frame = {.timestamp_ns = 773 * PERIOD_NS, .count = 73};
+    ecg_window_push(&window, &frame);
+    ecg_window_copy(&window, after, -177);
+    assert(memcmp(before, after, sizeof(before)) == 0);
+
+    // Advancing playback by five samples moves the plotted window by only five samples.
+    ecg_window_copy(&window, after, -172);
+    assert(memcmp(before + 5, after, (ECG_WINDOW_POINTS - 5) * sizeof(*after)) == 0);
+    assert(after[ECG_WINDOW_POINTS - 1] == 600);
 }
 
 static void test_display_baseline(void)
@@ -131,7 +164,7 @@ static void test_display_baseline(void)
         frame.microvolts[0] = raw_uv;
         ecg_window_push(&window, &frame);
         assert(frame.microvolts[0] == raw_uv);
-        const int32_t centered = window.microvolts[(window.next + ECG_WINDOW_POINTS - 1) % ECG_WINDOW_POINTS];
+        const int32_t centered = window.microvolts[(window.next + ECG_HISTORY_POINTS - 1) % ECG_HISTORY_POINTS];
         if (peak) {
             assert(centered > 700 && centered < 950);
         } else {
@@ -146,7 +179,8 @@ int main(void)
     test_heart_rate();
     test_shelly();
     test_window();
+    test_batched_playback();
     test_display_baseline();
-    puts("ECG, heart rate, Shelly, graph buffer, and display baseline tests passed");
+    puts("ECG, heart rate, Shelly, graph buffer, playback, and display baseline tests passed");
     return 0;
 }

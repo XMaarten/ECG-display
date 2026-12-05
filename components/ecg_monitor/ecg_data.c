@@ -84,8 +84,8 @@ void ecg_window_reset(ecg_window_t *window)
 static void append(ecg_window_t *window, int32_t point)
 {
     window->microvolts[window->next] = point;
-    window->next = (window->next + 1) % ECG_WINDOW_POINTS;
-    if (window->count < ECG_WINDOW_POINTS) {
+    window->next = (window->next + 1) % ECG_HISTORY_POINTS;
+    if (window->count < ECG_HISTORY_POINTS) {
         ++window->count;
     }
 }
@@ -103,7 +103,7 @@ void ecg_window_push(ecg_window_t *window, const ecg_frame_t *frame)
         // Timestamps refer to the last sample in each frame.
         uint64_t periods = elapsed / ECG_PERIOD_NS;
         periods += elapsed % ECG_PERIOD_NS >= ECG_PERIOD_NS / 2;
-        if (periods >= ECG_WINDOW_POINTS) {
+        if (periods >= ECG_HISTORY_POINTS) {
             ecg_window_reset(window);
         } else {
             for (size_t i = frame->count; i < periods; ++i) {
@@ -122,16 +122,27 @@ void ecg_window_push(ecg_window_t *window, const ecg_frame_t *frame)
     window->last_timestamp_ns = frame->timestamp_ns;
 }
 
-void ecg_window_copy(const ecg_window_t *window, int32_t *points)
+void ecg_window_copy(const ecg_window_t *window, int32_t *points, int sample_offset)
 {
-    const size_t empty = ECG_WINDOW_POINTS - window->count;
-    for (size_t i = 0; i < empty; ++i) {
+    // Sample indices here are chronological, with zero at the oldest buffered sample.
+    const int64_t end = (int64_t)window->count + sample_offset;
+    const int64_t start = end - ECG_WINDOW_POINTS;
+    const int64_t available_start = start > 0 ? start : 0;
+    const int64_t available_end = end < (int64_t)window->count ? end : (int64_t)window->count;
+    const size_t count = available_end > available_start ? (size_t)(available_end - available_start) : 0;
+    const size_t leading = count ? (size_t)(available_start - start) : ECG_WINDOW_POINTS;
+    for (size_t i = 0; i < leading; ++i) {
         points[i] = ECG_NO_POINT;
     }
-    const size_t start = (window->next + empty) % ECG_WINDOW_POINTS;
-    const size_t first = window->count < ECG_WINDOW_POINTS - start
-                       ? window->count : ECG_WINDOW_POINTS - start;
-    memcpy(points + empty, window->microvolts + start, first * sizeof(*points));
-    memcpy(points + empty + first, window->microvolts,
-           (window->count - first) * sizeof(*points));
+    if (count) {
+        const size_t first_sample = (window->next + ECG_HISTORY_POINTS - window->count + (size_t)available_start)
+                                  % ECG_HISTORY_POINTS;
+        const size_t remaining = ECG_HISTORY_POINTS - first_sample;
+        const size_t first_chunk = count < remaining ? count : remaining;
+        memcpy(points + leading, window->microvolts + first_sample, first_chunk * sizeof(*points));
+        memcpy(points + leading + first_chunk, window->microvolts, (count - first_chunk) * sizeof(*points));
+    }
+    for (size_t i = leading + count; i < ECG_WINDOW_POINTS; ++i) {
+        points[i] = ECG_NO_POINT;
+    }
 }

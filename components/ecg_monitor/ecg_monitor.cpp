@@ -61,7 +61,6 @@ void ECGMonitor::reset_link_() {
   bpm_ = 0;
   last_bpm_us_ = 0;
   ecg_window_reset(&window_);
-  ++revision_;
 }
 
 void ECGMonitor::fail_(const char *step, int code) {
@@ -234,7 +233,6 @@ void ECGMonitor::on_frame_(ECGPacket &packet, int64_t now) {
   last_ecg_boot_us_ = packet.last_boot_us;
   status_ = PolarStatus::LIVE;
   ecg_window_push(&window_, &packet.frame);
-  ++revision_;
   recording_.submit(packet);
   publish_(packet);
 }

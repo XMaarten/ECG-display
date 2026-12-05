@@ -6,7 +6,7 @@ An ESPHome monitor for the **Waveshare ESP32-S3-Touch-LCD-7B** (1024 × 600, 16 
 
 - Enter your Bluetooth MAC addresses and network details in `secrets.yaml` using `secrets.example.yaml` as a template. Insert a FAT32-formatted microSD card and configure the Shelly to send unencrypted BTHome v2 advertisements.
 - Moisten the electrodes, clip the H10 transmitter onto the chest strap, and put it on. The monitor connects automatically to the configured Bluetooth address. If it has trouble connecting, close other apps that are reading ECG from the H10.
-- The graph shows the last five seconds at a fixed ±1 mV scale. Display-only baseline correction keeps slow drift and electrode offset around zero. CSV and MQTT contain the raw samples. Missing ECG packets appear as gaps. Recording starts automatically when valid samples arrive and resumes when the signal returns.
+- The graph shows five seconds at a fixed ±1 mV scale. About 800 ms of display buffering lets the trace scroll steadily between Bluetooth packets. Display-only baseline correction keeps slow drift and electrode offset around zero. CSV and MQTT contain the raw samples. Missing ECG packets appear as gaps. Recording starts automatically when valid samples arrive and resumes when the signal returns.
 - Press the Shelly button to log a symptom whenever the microSD card is available. An orange line marks the button event on the ECG graph and scrolls out of view with the trace. Repeated Bluetooth advertisements with the same packet ID produce one marker.
 
   | Button presses | Symptom marker |

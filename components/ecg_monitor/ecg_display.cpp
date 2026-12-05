@@ -20,11 +20,19 @@ constexpr int PLOT_X = CENTER_X - PLOT_W / 2;
 constexpr int PLOT_Y = 375;
 constexpr int PLOT_H = 190;
 constexpr int32_t SCALE_UV = 1000;
-constexpr int64_t WINDOW_US = ECG_WINDOW_SECONDS * INT64_C(1000000);
+constexpr int64_t SECOND_US = 1000000;
+constexpr int64_t WINDOW_US = ECG_WINDOW_SECONDS * SECOND_US;
+// A Polar notification can contain almost 600 ms of samples. Leave room for delivery jitter.
+constexpr int64_t DISPLAY_DELAY_US = 800000;
+constexpr std::array<uint16_t, PLOT_W> BLACK_ROW{};
 }  // namespace
 
 void ECGMonitor::draw_plot_(display::Display &screen, int64_t end_us) {
-  screen.filled_rectangle(PLOT_X, PLOT_Y, PLOT_W, PLOT_H, BLACK);
+  // Use the display's RGB565 block-copy path as this area scrolls on every draw.
+  const auto *pixels = reinterpret_cast<const uint8_t *>(BLACK_ROW.data());
+  for (int y = PLOT_Y; y < PLOT_Y + PLOT_H; ++y) {
+    screen.draw_pixels_at(PLOT_X, y, PLOT_W, 1, pixels, display::COLOR_BITNESS_565, true);
+  }
 
   int previous_x = 0;
   int previous_y = 0;
@@ -71,13 +79,15 @@ void ECGMonitor::draw(display::Display &screen, display::BaseFont *bpm_font) {
 
   const int64_t now = esp_timer_get_time();
   const bool live = status_ == PolarStatus::LIVE;
-  if (!painted_ || shown_status_ != status_ || shown_revision_ != revision_ ||
-      shown_marker_sequence_ != marker_sequence_ || (!live && markers_visible_)) {
-    ecg_window_copy(&window_, shown_samples_.data());
+  if (!painted_ || live || shown_status_ != status_ || shown_marker_sequence_ != marker_sequence_ || markers_visible_) {
+    const int64_t end_us = live ? now - DISPLAY_DELAY_US : now;
+    const int64_t scaled_offset = live ? (end_us - last_ecg_boot_us_) * ECG_HZ : 0;
+    const int64_t rounding = scaled_offset < 0 ? -SECOND_US / 2 : SECOND_US / 2;
+    const int sample_offset = static_cast<int>((scaled_offset + rounding) / SECOND_US);
+    ecg_window_copy(&window_, shown_samples_.data(), sample_offset);
     shown_status_ = status_;
-    shown_revision_ = revision_;
     shown_marker_sequence_ = marker_sequence_;
-    draw_plot_(screen, live ? last_ecg_boot_us_ : now);
+    draw_plot_(screen, end_us);
   }
 
   const uint16_t bpm = now - last_bpm_us_ < 5000000 ? bpm_ : 0;
